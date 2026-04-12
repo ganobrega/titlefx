@@ -1,0 +1,39 @@
+{
+  "name": "@titlefx/browser",
+  "version": "0.2.3",
+  "description": "Re-exports browser runtime symbols from @titlefx/core (optional entry path).",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ganobrega/titlefx.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ganobrega/titlefx/issues"
+  },
+  "homepage": "https://github.com/ganobrega/titlefx#readme",
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "clean": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\"",
+    "build": "npm run clean && vite build && tsc -p tsconfig.json",
+    "dev": "vite build --watch",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "@titlefx/core": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.2",
+    "vite": "^8.0.8"
+  }
+}

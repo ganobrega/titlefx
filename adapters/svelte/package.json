@@ -1,0 +1,21 @@
+{
+    "name": "@titlefx/svelte",
+    "version": "0.1.0",
+    "description": "Svelte adapter for titlefx",
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "files": ["dist"],
+    "sideEffects": false,
+    "peerDependencies": {
+      "svelte": ">=4"
+    },
+    "dependencies": {
+      "titlefx": "workspace:*"
+    },
+    "exports": {
+      ".": {
+        "import": "./dist/index.js",
+        "types": "./dist/index.d.ts"
+      }
+    }
+  }

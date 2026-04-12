@@ -1,0 +1,21 @@
+{
+    "name": "@titlefx/vue",
+    "version": "0.1.0",
+    "description": "Vue adapter for titlefx",
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "files": ["dist"],
+    "sideEffects": false,
+    "peerDependencies": {
+      "vue": ">=3"
+    },
+    "dependencies": {
+      "titlefx": "workspace:*"
+    },
+    "exports": {
+      ".": {
+        "import": "./dist/index.js",
+        "types": "./dist/index.d.ts"
+      }
+    }
+  }
