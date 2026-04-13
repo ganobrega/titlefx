@@ -17,11 +17,17 @@ export type TitlePresetCommonOptions = {
   suffix?: string;
   /**
    * Composites the tab favicon with a small status badge (bottom-right): `error` / `warning` /
-   * `info` use a colored dot; `success` draws a check with dark + white + light-green strokes so
-   * it stays readable on green-tinted icons. `true` is the same as `"warning"`. Requires an
+   * `info` use a colored dot; `success` draws a green check on the favicon. `true` is the same as
+   * `"warning"`. Requires an
    * existing `link[rel~=icon]` in the document.
    */
   status?: boolean | TitlePresetTabStatus;
+  /**
+   * Sets the tab favicon `href` to this URL (relative paths resolve against `document.baseURI`).
+   * Used as the image source when `status` is set; without `status`, links are updated to this URL
+   * only. Omit on later calls to keep the current source. `dispose()` restores the original icon.
+   */
+  icon?: string;
   /** Enable animated title rendering when applied via `titlefx.preset(...)`. */
   animate?: boolean;
   /** Supported animation types. */
@@ -63,19 +69,19 @@ export type TitlePresetOptionsMap = {
   };
 };
 
-function s(v: unknown): string {
+function str(v: unknown): string {
   if (v === undefined || v === null) return "";
   return String(v);
 }
 
 function formatPrefix(prefix: unknown): string {
-  const t = s(prefix).trim();
+  const t = str(prefix).trim();
   if (!t) return "";
   return `${t} `;
 }
 
 function formatSuffix(suffix: unknown): string {
-  const t = s(suffix).trim();
+  const t = str(suffix).trim();
   if (!t) return "";
   return ` ${t}`;
 }
@@ -85,16 +91,11 @@ function formatJoiner(joiner: string): string {
 }
 
 function formatSeparator(separator: unknown): string {
-  const t = s(separator).trim();
-  // Default separator is "•" (rendered as " • ").
+  const t = str(separator).trim();
   return formatJoiner(t || "•");
 }
 
-function joinWith(
-  a: string,
-  joiner: string,
-  b: string,
-): string {
+function joinWith(a: string, joiner: string, b: string): string {
   const left = a.trim();
   const right = b.trim();
   if (!left && !right) return "";
@@ -104,7 +105,7 @@ function joinWith(
 }
 
 function formatDefaultSeparator(separator: unknown): string {
-  const t = s(separator).trim();
+  const t = str(separator).trim();
   return formatJoiner(t || "-");
 }
 
@@ -118,6 +119,73 @@ function formatProgressCount(count: unknown): string {
   if (count === undefined) return "";
   const n = clampCount(Number(count));
   return `[${n}%] `;
+}
+
+function presetPlaceholder(name: TitlePresetName): string {
+  switch (name) {
+    case "default":
+      return "{pre}{title}{separator}{brand}{suf}";
+    case "media":
+      return "{pre}{content} - {author} | {brand}{suf}";
+    case "notifications":
+      return "{pre}({count}) {brand}{separator}{context}{suf}";
+    case "progress":
+      return "{pre}[{count}%] {brand}{separator}{context}{suf}";
+    case "custom":
+      return "{template}";
+    default: {
+      const _exhaustive: never = name;
+      return _exhaustive;
+    }
+  }
+}
+
+function buildDefaultPreset(
+  options: TitlePresetOptionsMap["default"],
+  pre: string,
+  suf: string,
+): string {
+  const title = str(options.title || options.context).trim();
+  const brand = str(options.brand).trim();
+  const core = joinWith(title, formatDefaultSeparator(options.separator), brand);
+  return `${pre}${core}${suf}`;
+}
+
+function buildMediaPreset(
+  options: TitlePresetOptionsMap["media"],
+  pre: string,
+  suf: string,
+): string {
+  const content = str(options.content).trim();
+  const author = str(options.author).trim();
+  const brand = str(options.brand).trim();
+  const left = joinWith(content, formatJoiner("-"), author);
+  const core = joinWith(left, formatJoiner("|"), brand);
+  return `${pre}${core}${suf}`;
+}
+
+function buildNotificationsPreset(
+  options: TitlePresetOptionsMap["notifications"],
+  pre: string,
+  suf: string,
+): string {
+  const count = formatNotificationsCount(options.count);
+  const brand = str(options.brand).trim();
+  const context = str(options.context).trim();
+  const core = joinWith(brand, formatSeparator(options.separator), context);
+  return `${pre}${count}${core}${suf}`;
+}
+
+function buildProgressPreset(
+  options: TitlePresetOptionsMap["progress"],
+  pre: string,
+  suf: string,
+): string {
+  const count = formatProgressCount(options.count);
+  const brand = str(options.brand).trim();
+  const context = str(options.context).trim();
+  const core = joinWith(brand, formatSeparator(options.separator), context);
+  return `${pre}${count}${core}${suf}`;
 }
 
 function formatCustomValue(key: string, value: unknown): string {
@@ -135,7 +203,7 @@ function formatCustomValue(key: string, value: unknown): string {
     return formatSeparator(value);
   }
 
-  return s(value);
+  return str(value);
 }
 
 function formatCustomTemplate(
@@ -150,6 +218,16 @@ function formatCustomTemplate(
 
     return formatCustomValue(key, options[key]);
   });
+}
+
+function buildCustomPreset(
+  options: TitlePresetOptionsMap["custom"],
+  pre: string,
+  suf: string,
+): string {
+  const template = str(options.template).trim();
+  if (!template) return `${pre}${suf}`.trim();
+  return formatCustomTemplate(template, options).trim();
 }
 
 export function preset(
@@ -177,66 +255,39 @@ export function preset(
   options?: TitlePresetOptionsMap[TitlePresetName],
 ): string {
   if (!options) {
-    switch (name) {
-      case "default":
-        return "{pre}{title}{separator}{brand}{suf}";
-      case "media":
-        return "{pre}{content} - {author} | {brand}{suf}";
-      case "notifications":
-        return "{pre}({count}) {brand}{separator}{context}{suf}";
-      case "progress":
-        return "{pre}[{count}%] {brand}{separator}{context}{suf}";
-      case "custom":
-        return "{template}";
-      default: {
-        const _exhaustive: never = name;
-        return _exhaustive;
-      }
-    }
+    return presetPlaceholder(name);
   }
 
   const pre = formatPrefix(options.prefix);
   const suf = formatSuffix(options.suffix);
 
   switch (name) {
-    case "default": {
-      const o = options as TitlePresetOptionsMap["default"];
-      const title = s(o.title || o.context).trim();
-      const brand = s(o.brand).trim();
-      const core = joinWith(title, formatDefaultSeparator(o.separator), brand);
-      return `${pre}${core}${suf}`;
-    }
-    case "media": {
-      const o = options as TitlePresetOptionsMap["media"];
-      const content = s(o.content).trim();
-      const author = s(o.author).trim();
-      const brand = s(o.brand).trim();
-      const left = joinWith(content, formatJoiner("-"), author);
-      const core = joinWith(left, formatJoiner("|"), brand);
-      return `${pre}${core}${suf}`;
-    }
-    case "notifications": {
-      const o = options as TitlePresetOptionsMap["notifications"];
-      const count = formatNotificationsCount(o.count);
-      const brand = s(o.brand).trim();
-      const context = s(o.context).trim();
-      const core = joinWith(brand, formatSeparator(o.separator), context);
-      return `${pre}${count}${core}${suf}`;
-    }
-    case "progress": {
-      const o = options as TitlePresetOptionsMap["progress"];
-      const count = formatProgressCount(o.count);
-      const brand = s(o.brand).trim();
-      const context = s(o.context).trim();
-      const core = joinWith(brand, formatSeparator(o.separator), context);
-      return `${pre}${count}${core}${suf}`;
-    }
-    case "custom": {
-      const o = options as TitlePresetOptionsMap["custom"];
-      const template = s(o.template).trim();
-      if (!template) return `${pre}${suf}`.trim();
-      return formatCustomTemplate(template, o).trim();
-    }
+    case "default":
+      return buildDefaultPreset(
+        options as TitlePresetOptionsMap["default"],
+        pre,
+        suf,
+      );
+    case "media":
+      return buildMediaPreset(options as TitlePresetOptionsMap["media"], pre, suf);
+    case "notifications":
+      return buildNotificationsPreset(
+        options as TitlePresetOptionsMap["notifications"],
+        pre,
+        suf,
+      );
+    case "progress":
+      return buildProgressPreset(
+        options as TitlePresetOptionsMap["progress"],
+        pre,
+        suf,
+      );
+    case "custom":
+      return buildCustomPreset(
+        options as TitlePresetOptionsMap["custom"],
+        pre,
+        suf,
+      );
     default: {
       const _exhaustive: never = name;
       return _exhaustive;

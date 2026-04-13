@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
-import titlefx from "titlefx";
-import { clampCount } from "../../../../src/clamp";
-import type { TitlePresetName } from "../../../../src/preset";
+import titlefx, { clampCount, type TitlePresetName } from "titlefx";
 import { mockFaviconUrlForExample } from "./playground-mock-favicons";
 import { examples } from "./playground-examples";
 
@@ -39,6 +37,7 @@ function loadDraftFromExample() {
   }
   Object.assign(draft, JSON.parse(JSON.stringify(ex.options)) as Record<string, unknown>);
   if (!("status" in draft)) draft.status = "";
+  if (!("icon" in draft)) draft.icon = "";
 }
 
 const codeSnippet = computed(() => {
@@ -61,6 +60,14 @@ const browserTabTitle = computed(() => appliedTitle.value || "New tab");
 const mockTabFaviconUrl = computed(() =>
   mockFaviconUrlForExample(activeExample.value.id),
 );
+
+/** When Icon URL is set, mirror it in the tab mock; otherwise use the per-example domain favicon. */
+const tabFaviconPreviewUrl = computed(() => {
+  const raw = draft.icon;
+  const icon = typeof raw === "string" ? raw.trim() : "";
+  if (icon) return icon;
+  return mockTabFaviconUrl.value;
+});
 
 function syncAppliedTitle() {
   if (typeof document === "undefined") return;
@@ -190,13 +197,13 @@ onUnmounted(() => {
                   class="tab-favicon"
                   :class="[
                     tabStatusPreviewClass,
-                    { 'tab-favicon--brand': mockTabFaviconUrl },
+                    { 'tab-favicon--brand': tabFaviconPreviewUrl },
                   ]"
                 >
                   <img
-                    v-if="mockTabFaviconUrl"
+                    v-if="tabFaviconPreviewUrl"
                     class="tab-favicon__img"
-                    :src="mockTabFaviconUrl"
+                    :src="tabFaviconPreviewUrl"
                     alt=""
                     width="18"
                     height="18"
@@ -228,7 +235,7 @@ onUnmounted(() => {
 
     <section class="tweak-panel">
       <div class="tweak-header">
-        <h3 class="section-title">Adjust values</h3>
+        <h3 class="section-title">Examples</h3>
         <div class="tweak-actions">
           <button type="button" class="primary-btn" @click="applyDraft">Apply</button>
           <button type="button" class="ghost-btn" @click="resetDraftToExample">
@@ -308,35 +315,73 @@ onUnmounted(() => {
         </template>
 
         <template v-else-if="activeExample.preset === 'custom'">
-          <label class="field field-span-2">
-            <span class="field-label">Template</span>
-            <input
-              v-model="draft.template"
-              type="text"
-              class="field-input"
-              placeholder="Inbox ({count}) - {email} - {brand}"
-            />
-          </label>
-          <label class="field">
-            <span class="field-label">Count</span>
-            <input v-model="draft.count" type="text" class="field-input" placeholder="8.456" />
-          </label>
-          <label class="field">
-            <span class="field-label">Email</span>
-            <input v-model="draft.email" type="text" class="field-input" placeholder="me@example.com" />
-          </label>
-          <label class="field">
-            <span class="field-label">Brand</span>
-            <input v-model="draft.brand" type="text" class="field-input" placeholder="Gmail" />
-          </label>
-          <label class="field">
-            <span class="field-label">Prefix</span>
-            <input v-model="draft.prefix" type="text" class="field-input" />
-          </label>
-          <label class="field">
-            <span class="field-label">Suffix</span>
-            <input v-model="draft.suffix" type="text" class="field-input" />
-          </label>
+          <template v-if="activeExample.id === 'github'">
+            <label class="field field-span-2">
+              <span class="field-label">Template</span>
+              <input
+                v-model="draft.template"
+                type="text"
+                class="field-input"
+                placeholder="{pre}{context}{separator}{user}/{repo}@{branch}{suf}"
+              />
+            </label>
+            <label class="field">
+              <span class="field-label">User</span>
+              <input v-model="draft.user" type="text" class="field-input" placeholder="ganobrega" />
+            </label>
+            <label class="field">
+              <span class="field-label">Repo</span>
+              <input v-model="draft.repo" type="text" class="field-input" placeholder="titlefx" />
+            </label>
+            <label class="field">
+              <span class="field-label">Branch</span>
+              <input v-model="draft.branch" type="text" class="field-input" placeholder="main" />
+            </label>
+            <label class="field field-span-2">
+              <span class="field-label">Context</span>
+              <input
+                v-model="draft.context"
+                type="text"
+                class="field-input"
+                placeholder="Commit message"
+              />
+            </label>
+            <label class="field">
+              <span class="field-label">Separator</span>
+              <input v-model="draft.separator" type="text" class="field-input" placeholder=" · " />
+            </label>
+          </template>
+          <template v-else>
+            <label class="field field-span-2">
+              <span class="field-label">Template</span>
+              <input
+                v-model="draft.template"
+                type="text"
+                class="field-input"
+                placeholder="Inbox ({count}) - {email} - {brand}"
+              />
+            </label>
+            <label class="field">
+              <span class="field-label">Count</span>
+              <input v-model="draft.count" type="text" class="field-input" placeholder="8.456" />
+            </label>
+            <label class="field">
+              <span class="field-label">Email</span>
+              <input v-model="draft.email" type="text" class="field-input" placeholder="me@example.com" />
+            </label>
+            <label class="field">
+              <span class="field-label">Brand</span>
+              <input v-model="draft.brand" type="text" class="field-input" placeholder="Gmail" />
+            </label>
+            <label class="field">
+              <span class="field-label">Prefix</span>
+              <input v-model="draft.prefix" type="text" class="field-input" />
+            </label>
+            <label class="field">
+              <span class="field-label">Suffix</span>
+              <input v-model="draft.suffix" type="text" class="field-input" />
+            </label>
+          </template>
         </template>
 
         <template v-else-if="activeExample.preset === 'notifications' || activeExample.preset === 'progress'">
@@ -390,6 +435,16 @@ onUnmounted(() => {
             <option value="info">info</option>
             <option value="success">success</option>
           </select>
+        </label>
+
+        <label class="field">
+          <span class="field-label">Icon URL</span>
+          <input
+            v-model="draft.icon"
+            type="text"
+            class="field-input"
+            placeholder="/titlefx/favicon.svg or https://…"
+          />
         </label>
 
         <label class="field field-toggle">
@@ -568,13 +623,13 @@ onUnmounted(() => {
   background: #3b82f6;
 }
 
-/** Layered check: dark + white + light green (matches `tabStatusOverlay` for success). */
+/** Success check (single stroke; matches `tabStatusOverlay`). */
 .tab-favicon.has-status-dot.has-status-check::after {
   width: 0.92rem;
   height: 0.92rem;
   border-radius: 0;
   border: none;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-5.25 -5.25 31.5 31.5'%3E%3Cg transform='translate(7.35 9.1)'%3E%3Cpath d='M4 8.8 7.4 12.4 14.2 3.9' fill='none' stroke='%230c0f0d' stroke-width='7.35' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M4 8.8 7.4 12.4 14.2 3.9' fill='none' stroke='%23fff' stroke-width='5.45' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M4 8.8 7.4 12.4 14.2 3.9' fill='none' stroke='%2386efac' stroke-width='2.35' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E")
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-5.25 -5.25 31.5 31.5'%3E%3Cg transform='translate(7.35 9.1)'%3E%3Cpath d='M4 8.8 7.4 12.4 14.2 3.9' fill='none' stroke='%2322c55e' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E")
     center / contain no-repeat;
 }
 

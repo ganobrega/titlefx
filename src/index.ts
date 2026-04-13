@@ -1,7 +1,10 @@
 import {
   createAnimationState,
   createBackAndForthFrames,
+  createBlinkFrames,
   createLoopFrames,
+  getNextDelay,
+  getSpeedInterval,
   startTitleAnimation,
   stopAnimation,
   type TitlefxAnimationState,
@@ -11,11 +14,13 @@ import {
 import { buildTitleDebugReport, type TitlefxDebugReport } from "./debug";
 import { applyTabIconStatus, captureBaselineFaviconHref } from "./favicon";
 import {
-  preset,
+  preset as formatPreset,
   type TitlePresetName,
   type TitlePresetOptionsMap,
   type TitlePresetTabStatus,
 } from "./preset";
+
+export { clampCount, clampProgress } from "./clamp";
 
 export type {
   TitlePresetCommonOptions,
@@ -29,8 +34,16 @@ export {
   createBackAndForthFrames,
   createBlinkFrames,
   createLoopFrames,
+  getNextDelay,
+  getSpeedInterval,
   startTitleAnimation,
   stopAnimation,
+} from "./animate";
+
+export type {
+  TitlefxAnimationSpeed,
+  TitlefxAnimationState,
+  TitlefxAnimationType,
 } from "./animate";
 
 export type { TitlefxDebugLimits, TitlefxDebugReport, TitlefxDebugRules } from "./debug";
@@ -43,14 +56,38 @@ export {
   estimateTitleVisualUnits,
 } from "./debug";
 
+export type TitlefxApi = {
+  preset<TName extends TitlePresetName>(
+    name: TName,
+    options?: TitlePresetOptionsMap[TName],
+  ): string;
+  dispose(): void;
+  /**
+   * Checks the current (or given) title against desktop tab length rules:
+   * ~55 chars comfort, 60 max by count, ~70 max by approximate glyph width.
+   */
+  debug(overrideTitle?: string): TitlefxDebugReport;
+};
+
+export type Titlefx = TitlefxApi;
+
+declare global {
+  interface Window {
+    /** Singleton API + state lives in `window` for framework-agnostic use. */
+    titlefx?: TitlefxApi;
+  }
+}
+
 type TitlefxState = {
   originalTitle: string;
   lastTitle: string;
   lastPreset: TitlePresetName;
   lastOptions: Record<string, unknown>;
   animation: TitlefxAnimationState;
-  /** Favicon `href` before any titlefx badge; used to restore on clear or when `status` is off. */
+  /** First captured tab icon `href`; `dispose()` restores this. */
   originalFaviconHref: string | null;
+  /** URL used to draw the favicon / badge (updated when `options.icon` is set). */
+  faviconSourceHref: string | null;
 };
 
 const STATE_KEY = "__titlefx_state__";
@@ -84,62 +121,60 @@ function normalizePresetTabStatus(
   return null;
 }
 
-type TitlefxApi = {
-  preset<TName extends TitlePresetName>(
-    name: TName,
-    options?: TitlePresetOptionsMap[TName],
-  ): string;
-  dispose(): void;
-  /**
-   * Checks the current (or given) title against desktop tab length rules:
-   * ~55 chars comfort, 60 max by count, ~70 max by approximate glyph width.
-   */
-  debug(overrideTitle?: string): TitlefxDebugReport;
-};
-
-export type Titlefx = TitlefxApi;
-
-declare global {
-  interface Window {
-    /** Singleton API + state lives in `window` for framework-agnostic use. */
-    titlefx?: TitlefxApi;
+function resolvedIconOption(options: Record<string, unknown>): string | null {
+  const v = options.icon;
+  if (typeof v !== "string") return null;
+  const t = v.trim();
+  if (!t || typeof document === "undefined") return null;
+  try {
+    return new URL(t, document.baseURI).href;
+  } catch {
+    return null;
   }
 }
 
-const titlefx: TitlefxApi = {
-  preset(name, options) {
-    // Template mode: return the placeholder string for docs/UX.
-    if (!options) return preset(name as any);
+function createPresetMethod(getApi: () => TitlefxApi) {
+  return function preset<TName extends TitlePresetName>(
+    name: TName,
+    options?: TitlePresetOptionsMap[TName],
+  ): string {
+    if (!options) return formatPreset(name as any);
 
-    const built = preset(name as any, options as any);
+    const built = formatPreset(name as any, options as any);
 
     if (hasDOM()) {
       const current = getState();
       const originalTitle = current?.originalTitle ?? document.title;
       const originalFaviconHref =
         current?.originalFaviconHref ?? captureBaselineFaviconHref();
+      const opts = options as unknown as Record<string, unknown>;
+      const iconOverride = resolvedIconOption(opts);
+      const faviconSourceHref =
+        iconOverride != null
+          ? iconOverride
+          : (current?.faviconSourceHref ?? originalFaviconHref);
+
       const tabStatus = normalizePresetTabStatus(options.status);
 
       stopAnimation(current?.animation ?? null);
 
-      applyTabIconStatus(originalFaviconHref, tabStatus);
+      applyTabIconStatus(faviconSourceHref, tabStatus);
 
       const nextState: TitlefxState = {
         originalTitle,
         lastTitle: built,
         lastPreset: name,
-        lastOptions: options as unknown as Record<string, unknown>,
+        lastOptions: opts,
         animation: createAnimationState(),
         originalFaviconHref,
+        faviconSourceHref,
       };
 
       if (
         options.animate &&
-        (
-          options.animation === "loop" ||
+        (options.animation === "loop" ||
           options.animation === "bounce" ||
-          options.animation === "blink"
-        )
+          options.animation === "blink")
       ) {
         const animationType = options.animation as TitlefxAnimationType;
         const speed = (options.speed ?? "normal") as TitlefxAnimationSpeed;
@@ -157,14 +192,15 @@ const titlefx: TitlefxApi = {
       }
 
       setState(nextState);
-      // Expose for debugging and "state in window".
-      window.titlefx = titlefx;
+      window.titlefx = getApi();
     }
 
     return built;
-  },
+  };
+}
 
-  dispose() {
+function createDisposeMethod(getApi: () => TitlefxApi) {
+  return function dispose(): void {
     if (!hasDOM()) return;
 
     const state = getState();
@@ -177,12 +213,12 @@ const titlefx: TitlefxApi = {
     }
     clearState();
 
-    // Keep `window.titlefx` pointing to the API for debugging, but allow users
-    // to fully clean up by deleting it themselves if they want.
-    window.titlefx = titlefx;
-  },
+    window.titlefx = getApi();
+  };
+}
 
-  debug(overrideTitle) {
+function createDebugMethod() {
+  return function debug(overrideTitle?: string) {
     let title: string;
     if (overrideTitle !== undefined) {
       title = overrideTitle;
@@ -192,10 +228,26 @@ const titlefx: TitlefxApi = {
       title = getState()?.lastTitle ?? "";
     }
     return buildTitleDebugReport(title);
-  },
-};
+  };
+}
 
-// Attach eagerly when in the browser.
+function createTitlefx(): TitlefxApi {
+  const api = {} as TitlefxApi;
+  const getApi = () => api;
+
+  api.preset = createPresetMethod(getApi);
+  api.dispose = createDisposeMethod(getApi);
+  api.debug = createDebugMethod();
+
+  return api;
+}
+
+const titlefx = createTitlefx();
+
+export const titlefxPreset = titlefx.preset;
+export const titlefxDispose = titlefx.dispose;
+export const titlefxDebug = titlefx.debug;
+
 if (hasDOM()) {
   window.titlefx = titlefx;
 }

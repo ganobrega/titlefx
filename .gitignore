@@ -27,9 +27,6 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 .cache
 **/.vitepress/cache
 
-# Resíduos do antigo demo (Parcel), se a pasta ainda existir
-demo/.parcel-cache/
-demo/dist/
 *.tsbuildinfo
 
 # IntelliJ based IDEs

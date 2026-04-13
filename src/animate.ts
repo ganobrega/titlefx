@@ -150,7 +150,13 @@ function getDelayFactor(
   return lerp(1.15, 0.82, eased);
 }
 
-function getNextDelay(
+/** Base interval table for loop/bounce (ms). */
+export function getSpeedInterval(speed: TitlefxAnimationSpeed): number {
+  return SPEED_INTERVALS[speed];
+}
+
+/** Delay in ms before the next animation frame (used by browser schedulers). */
+export function getNextDelay(
   type: TitlefxAnimationType,
   speed: TitlefxAnimationSpeed,
   index: number,
@@ -294,7 +300,7 @@ export function startTitleAnimation(
       const intervalMs = Math.max(
         16,
         Math.min(
-          SPEED_INTERVALS[speed],
+          getSpeedInterval(speed),
           getNextDelay(type, speed, state.index, state.frames.length),
         ),
       );
