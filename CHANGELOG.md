@@ -1,5 +1,11 @@
 # titlefx
 
+## 0.2.4
+
+### Patch Changes
+
+- 57f724f: Fix type brand
+
 ## 0.2.3
 
 ### Patch Changes
