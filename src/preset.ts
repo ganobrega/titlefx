@@ -34,6 +34,8 @@ export type TitlePresetCommonOptions = {
   animation?: "loop" | "bounce" | "blink";
   /** Animation speed preset. */
   speed?: "slow" | "normal" | "fast";
+  /** The brand name to be displayed in the title. */
+  brand?: string;
 };
 
 export type TitlePresetOptionsMap = {
@@ -42,23 +44,19 @@ export type TitlePresetOptionsMap = {
     /** Alias for title. If `title` is empty, `context` is used. */
     context?: string;
     title?: string;
-    brand?: string;
   };
   media: TitlePresetCommonOptions & {
     content?: string;
     author?: string;
-    brand?: string;
   };
   notifications: TitlePresetCommonOptions & {
     separator?: string;
     context?: string;
-    brand?: string;
     count?: number;
   };
   progress: TitlePresetCommonOptions & {
     separator?: string;
     context?: string;
-    brand?: string;
     count?: number;
   };
   custom: TitlePresetCommonOptions & {
